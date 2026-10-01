@@ -163,6 +163,16 @@ def api_play():
         return jsonify({"error": str(e)}), 400
 
 
+@app.route("/api/status", methods=["GET"])
+def api_status():
+    try:
+        assert googlehome_player, "Google Home player is not initiated."
+        mc_status = googlehome_player.get_media_controller_status()
+        return jsonify({"playing": mc_status.player_state == "PLAYING"})
+    except Exception as e:
+        return jsonify({"error", str(e)}), 400
+
+
 @app.route("/api/audio/<audio_id>", methods=["GET"])
 def api_audio(audio_id: str):
     audio_bytes = load_audio(audio_id)

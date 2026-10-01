@@ -65,6 +65,7 @@
 <body>
     <main>
         <h2 onclick="showSettings();" style="cursor: pointer;">Google Home Hoso</h2>
+        <p><small>STATUS: <span id="status-monitor"></span></small></p>
         <div id="chat-history"></div>
         <div id="composer">
             <input id="text-input" type="text" placeholder="喋るテキスト">
@@ -76,9 +77,25 @@
         /** @returns {HTMLElement} */
         const $ = (selector) => document.querySelector(selector)
 
+        const $StatusMonitor = $("#status-monitor")
         const $ChatHistory = $("#chat-history")
         const $TextInput = $("#text-input")
         const $TextSendButton = $("#text-send-button")
+
+        async function updateStatusMonitor() {
+            try {
+                const response = await fetch("./api/status", { method: "GET" })
+                const json = await response.json()
+                if (json.playing) {
+                    $StatusMonitor.textContent = "PLAYING"
+                } else {
+                    $StatusMonitor.textContent = "IDLE"
+                }
+            } catch {
+                $StatusMonitor.textContent = "?"
+            }
+        }
+        setInterval(updateStatusMonitor, 1000);
 
 
         function showSettings() {
