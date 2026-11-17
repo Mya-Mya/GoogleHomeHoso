@@ -55,3 +55,24 @@ def text_to_data_url(text: str) -> str:
     """
     audio_data = text_to_speech_bytes(text)
     return "data:audio/mpeg;base64," + base64.b64encode(audio_data).decode()
+
+
+if __name__ == "__main__":
+    from argparse import ArgumentParser
+    from pathlib import Path
+
+    parser = ArgumentParser("TTS")
+    parser.add_argument("text", help="Transcript to read")
+    parser.add_argument(
+        "-s", "--speed", type=float, help="Speed (default: 1.0)", default=1.0
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=str,
+        help="Output filename (default: out.wav)",
+        default="./out.wav",
+    )
+    args = parser.parse_args()
+    audio = text_to_speech_bytes(args.text, args.speed)
+    Path(args.output).write_bytes(audio)
