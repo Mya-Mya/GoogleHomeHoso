@@ -59,6 +59,22 @@
             display: block;
             margin-top: 0.5rem;
         }
+
+        #tts-settings {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem 1rem;
+            padding-block: 0.5rem 0;
+            margin: 0;
+        }
+
+        #tts-settings label {
+            margin: 0;
+        }
+
+        #tts-settings input[type="range"] {
+            margin: 0;
+        }
     </style>
 </head>
 
@@ -67,6 +83,16 @@
         <h2 onclick="showSettings();" style="cursor: pointer;">Google Home Hoso</h2>
         <p><small>STATUS: <span id="status-monitor"></span></small></p>
         <div id="chat-history"></div>
+        <div id="tts-settings">
+            <label>
+                音量: <span id="volume-value"></span>
+                <input id="volume-input" type="range" min="0" max="0.5" step="0.01" value="0.45">
+            </label>
+            <label>
+                速度: <span id="speed-value"></span>
+                <input id="speed-input" type="range" min="0.5" max="2" step="0.1" value="1">
+            </label>
+        </div>
         <div id="composer">
             <input id="text-input" type="text" placeholder="喋るテキスト">
             <button type="button" id="text-send-button">送信</button>
@@ -81,6 +107,18 @@
         const $ChatHistory = $("#chat-history")
         const $TextInput = $("#text-input")
         const $TextSendButton = $("#text-send-button")
+        const $VolumeInput = $("#volume-input")
+        const $VolumeValue = $("#volume-value")
+        const $SpeedInput = $("#speed-input")
+        const $SpeedValue = $("#speed-value")
+
+        function updateSettingLabels() {
+            $VolumeValue.textContent = Number($VolumeInput.value).toFixed(2)
+            $SpeedValue.textContent = `${Number($SpeedInput.value).toFixed(1)}x`
+        }
+        $VolumeInput.addEventListener("input", updateSettingLabels)
+        $SpeedInput.addEventListener("input", updateSettingLabels)
+        updateSettingLabels()
 
         async function updateStatusMonitor() {
             try {
@@ -180,14 +218,24 @@
         }
 
         class TextEntryPresenter extends EntryPresenter {
-            /** @param {string} text */
-            constructor(text) {
+            /**
+             * @param {string} text
+             * @param {number} volume 0〜0.5
+             * @param {number} speed 再生速度（倍率）
+             */
+            constructor(text, volume, speed) {
                 super(text)
                 this.text = text
+                this.volume = volume
+                this.speed = speed
             }
 
             async send() {
-                await this._postJson("./api/speak", { text: this.text, volume: 0.45 })
+                await this._postJson("./api/speak", {
+                    text: this.text,
+                    volume: this.volume,
+                    speed: this.speed
+                })
             }
         }
 
@@ -209,7 +257,9 @@
 
             $TextSendButton.disabled = true
 
-            await addEntryAndSend(new TextEntryPresenter(text))
+            const volume = Number($VolumeInput.value)
+            const speed = Number($SpeedInput.value)
+            await addEntryAndSend(new TextEntryPresenter(text, volume, speed))
 
             $TextInput.value = ""
             $TextSendButton.disabled = false
