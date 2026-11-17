@@ -121,8 +121,10 @@ def api_speak():
         except ValueError, TypeError:
             volume = None
 
+    speed = float(data.get("speed", "1.0"))
+
     try:
-        audio_bytes = text_to_speech_bytes(text)
+        audio_bytes = text_to_speech_bytes(text, speed)
         success, message = let_googlehome_play_audio(
             audio_bytes=audio_bytes, volume=volume
         )

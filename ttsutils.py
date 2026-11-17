@@ -1,14 +1,52 @@
 from io import BytesIO
 import base64
+import subprocess
 
 from gtts import gTTS
 
 
-def text_to_speech_bytes(text: str) -> bytes:
-    """テキストを音声 (mp3) バイト列に変換"""
+def _atempo_chain(speed: float) -> str:
+    filters = []
+    remaining = speed
+    while remaining > 2.0:
+        filters.append("atempo=2.0")
+        remaining /= 2.0
+    while remaining < 0.5:
+        filters.append("atempo=0.5")
+        remaining /= 0.5
+    filters.append(f"atempo={remaining:.6f}")
+    return ",".join(filters)
+
+
+def text_to_speech_bytes(text: str, speed: float = 1.0) -> bytes:
+    if speed <= 0:
+        raise ValueError("speed must be positive")
+
     buf = BytesIO()
     gTTS(text=text, lang="ja", slow=False).write_to_fp(buf)
-    return buf.getvalue()
+    audio = buf.getvalue()
+
+    if speed == 1.0:
+        return audio
+
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-i",
+            "pipe:0",
+            "-filter:a",
+            _atempo_chain(speed),
+            "-f",
+            "mp3",
+            "pipe:1",
+        ],
+        input=audio,
+        capture_output=True,
+        check=True,
+    )
+    return result.stdout
 
 
 def text_to_data_url(text: str) -> str:
