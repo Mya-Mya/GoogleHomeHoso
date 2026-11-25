@@ -1,6 +1,7 @@
 import argparse
 import base64
 import threading
+import time
 from pathlib import Path
 
 from flask import Flask, render_template, jsonify, request, Response
@@ -17,13 +18,36 @@ def _ensure_storage_dir() -> None:
     AUDIO_CACHE_DIR.mkdir(exist_ok=True)
 
 
-def save_audio(audio_bytes: bytes) -> str:
+_tts_cache: dict[tuple[str, float], tuple[str, float]] = {}
+_tts_cache_lock = threading.Lock()
+REUSE_MARGIN_SECONDS = 10  # 失効間際のデータは再生中に消える恐れがあるので使い回さない
+
+
+def get_cached_audio_id(key: tuple[str, float]) -> str | None:
+    with _tts_cache_lock:
+        entry = _tts_cache.get(key)
+        if entry is None:
+            return None
+        audio_id, saved_at = entry
+        path = _path_for(audio_id)
+        fresh = time.monotonic() - saved_at < EXPIRE_SECONDS - REUSE_MARGIN_SECONDS
+        if fresh and path is not None and path.exists():
+            return audio_id
+        del _tts_cache[key]
+        return None
+
+
+def save_audio(audio_bytes: bytes, cache_key: tuple[str, float] | None = None) -> str:
     _ensure_storage_dir()
 
     audio_id = generate_nanoid()
     path = _path_for(audio_id)
     assert path
     path.write_bytes(audio_bytes)
+
+    if cache_key is not None:
+        with _tts_cache_lock:
+            _tts_cache[cache_key] = (audio_id, time.monotonic())
 
     timer = threading.Timer(EXPIRE_SECONDS, _delete_audio, args=(audio_id,))
     timer.daemon = True
@@ -64,6 +88,8 @@ def let_googlehome_play_audio(
     audio_bytes: bytes | None = None,
     content_type: str = "audio/mpeg",
     volume: float | None = None,
+    cache_key: tuple[str, float] | None = None,
+    audio_id: str | None = None,
 ) -> tuple[bool, str]:
     assert googlehome_player, "Google Home player is not initiated."
     assert server_address and server_port, "Server address/port not set."
@@ -76,9 +102,11 @@ def let_googlehome_play_audio(
             return False, str(e)
 
     # Generate URL from audio_bytes if available
-    if audio_bytes:
+    if audio_bytes or audio_id:
         try:
-            audio_id = save_audio(audio_bytes)
+            if audio_id is None:
+                assert audio_bytes
+                audio_id = save_audio(audio_bytes, cache_key)
             url = f"http://{server_address}:{server_port}/api/audio/{audio_id}"
         except Exception as e:
             return False, str(e)
@@ -124,9 +152,14 @@ def api_speak():
     speed = float(data.get("speed", "1.0"))
 
     try:
-        audio_bytes = text_to_speech_bytes(text, speed)
+        cache_key = (text, speed)
+        audio_id = get_cached_audio_id(cache_key)
+        audio_bytes = None if audio_id else text_to_speech_bytes(text, speed)
         success, message = let_googlehome_play_audio(
-            audio_bytes=audio_bytes, volume=volume
+            audio_bytes=audio_bytes,
+            audio_id=audio_id,
+            cache_key=cache_key,
+            volume=volume,
         )
         if not success:
             return jsonify({"error": message}), 400
