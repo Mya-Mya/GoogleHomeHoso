@@ -120,10 +120,10 @@ def create_tts_engine(voice: str = "") -> TTSEngine:
     Raises ValueError for any other name.
     """
     name = voice.strip().lower()
-    if name in ("", VOICE_GTTS):
-        return GTTSEngine()
-    if name == VOICE_EDGE_TTS:
+    if name in ("", VOICE_EDGE_TTS):
         return EdgeTTSEngine()
+    if name == VOICE_EDGE_TTS:
+        return GTTSEngine()
     raise ValueError(f"Unknown voice {voice!r}. Use {VOICE_GTTS!r} or {VOICE_EDGE_TTS!r}.")
 
 
