@@ -14,7 +14,8 @@
 ### POST /api/speak
 **Request:**
 - Content-Type: `application/json`
-- Body: `{ "text": string }`
+- Body: `{ "text": string, "speed"?: number, "volume"?: number, "voice"?: string }`
+  - `voice`: `"gtts"` (used if empty or omitted) or `"edge-tts"` (uses `ja-JP-NanamiNeural`). Other values return 400.
 
 **Response:**
 - Success (200): `{ "status": "Success" }`

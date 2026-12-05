@@ -8,7 +8,7 @@ from flask import Flask, render_template, jsonify, request, Response
 from nanoid import generate as generate_nanoid
 
 from googlehomes import GoogleHomePlayer, discover_devices
-from ttsutils import text_to_speech_bytes
+from ttsutils import create_tts_engine
 
 AUDIO_CACHE_DIR = Path(__file__).parent / "audio_cache"
 EXPIRE_SECONDS = 60  # 数秒で失効
@@ -18,12 +18,12 @@ def _ensure_storage_dir() -> None:
     AUDIO_CACHE_DIR.mkdir(exist_ok=True)
 
 
-_tts_cache: dict[tuple[str, float], tuple[str, float]] = {}
+_tts_cache: dict[tuple[str, float, str], tuple[str, float]] = {}
 _tts_cache_lock = threading.Lock()
 REUSE_MARGIN_SECONDS = 10  # 失効間際のデータは再生中に消える恐れがあるので使い回さない
 
 
-def get_cached_audio_id(key: tuple[str, float]) -> str | None:
+def get_cached_audio_id(key: tuple[str, float, str]) -> str | None:
     with _tts_cache_lock:
         entry = _tts_cache.get(key)
         if entry is None:
@@ -37,7 +37,7 @@ def get_cached_audio_id(key: tuple[str, float]) -> str | None:
         return None
 
 
-def save_audio(audio_bytes: bytes, cache_key: tuple[str, float] | None = None) -> str:
+def save_audio(audio_bytes: bytes, cache_key: tuple[str, float, str] | None = None) -> str:
     _ensure_storage_dir()
 
     audio_id = generate_nanoid()
@@ -88,7 +88,7 @@ def let_googlehome_play_audio(
     audio_bytes: bytes | None = None,
     content_type: str = "audio/mpeg",
     volume: float | None = None,
-    cache_key: tuple[str, float] | None = None,
+    cache_key: tuple[str, float, str] | None = None,
     audio_id: str | None = None,
 ) -> tuple[bool, str]:
     assert googlehome_player, "Google Home player is not initiated."
@@ -150,11 +150,14 @@ def api_speak():
             volume = None
 
     speed = float(data.get("speed", "1.0"))
+    voice = str(data.get("voice") or "").strip()
 
     try:
-        cache_key = (text, speed)
+        cache_key = (text, speed, voice)
         audio_id = get_cached_audio_id(cache_key)
-        audio_bytes = None if audio_id else text_to_speech_bytes(text, speed)
+        audio_bytes = (
+            None if audio_id else create_tts_engine(voice).synthesize(text, speed)
+        )
         success, message = let_googlehome_play_audio(
             audio_bytes=audio_bytes,
             audio_id=audio_id,
